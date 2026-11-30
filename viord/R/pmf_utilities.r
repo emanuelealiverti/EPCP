@@ -97,7 +97,7 @@ simulate.viord = function(object, nsim = 1, seed = NULL, Y = NULL, X = NULL,
 			mu0    = prior$mu0
 		}
 		V      = solve(crossprod(X) + Q0_eff)
-		L      = chol(V)
+		L      = t(chol(V))   # lower factor: L %*% t(L) = V
 		XV     = X %*% V
 		Vprior = V %*% (Q0_eff %*% mu0)
 
@@ -129,7 +129,7 @@ simulate.viord = function(object, nsim = 1, seed = NULL, Y = NULL, X = NULL,
 		# --- MF, VB_prior and EP: Gaussian sampling from N(m, S) ---
 		m = object$est$m
 		S = object$est$S
-		L = chol(S)
+		L = t(chol(S))   # lower factor: L %*% t(L) = S
 		p = length(m)
 
 		beta_samp = matrix(0, nMC, p)
