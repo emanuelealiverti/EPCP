@@ -124,6 +124,8 @@ table(df$Yt)
 ## Nonlinear Effects via Penalized Splines
 
 Build penalized spline bases for age and log-income in mixed-model form.
+All inputs are rescaled following Gelman (2008): centred and divided by
+two standard deviations, binary indicators included.
 
 ``` r
 library(mgcv)
@@ -131,9 +133,10 @@ library(mgcv)
 age    <- df$DEM_AGE
 income <- df$DEM_INCOME_USD_log
 
-std <- function(x, ref = x) (x - mean(ref)) / sd(ref)
-age_s    <- std(age)
-income_s <- std(income)
+# Gelman (2008): centre and divide by two standard deviations
+rescale2 <- function(x, ref = x) (x - mean(ref)) / (2 * sd(ref))
+age_s    <- rescale2(age)
+income_s <- rescale2(income)
 
 # penalized basis in mixed-model form: Xf spans the penalty null space
 # (fixed effect), Xr the penalized part (random effects)
@@ -165,21 +168,23 @@ Evaluate the bases on prediction grids.
 age_grid    <- seq(min(age),    max(age),    length.out = 200)
 income_grid <- seq(min(income), max(income), length.out = 200)
 
-Bn_age <- eval_smooth(S_age, std(age_grid,    age))
-Bn_inc <- eval_smooth(S_inc, std(income_grid, income))
+Bn_age <- eval_smooth(S_age, rescale2(age_grid,    age))
+Bn_inc <- eval_smooth(S_inc, rescale2(income_grid, income))
 ```
 
 ## Fixed-Effects Design Matrix
 
-Build the fixed-effects design matrix.
+Build the fixed-effects design matrix, with an intercept and the
+remaining covariates rescaled in the same way.
 
 ``` r
 X_other <- model.matrix(~ DEM_GENDER_male + DEM_EDU + DEM_POL_right +
                            DEM_RELIGIOUS + DEM_RESIDENCE,
                          data = df)[, -1]
+X_other <- apply(X_other, 2, rescale2)
 
-X <- cbind(age_lin = B_age$Xf, inc_lin = B_inc$Xf, X_other)
-colnames(X)[1:2] <- c("age_lin", "inc_lin")
+X <- cbind(1, B_age$Xf, B_inc$Xf, X_other)
+colnames(X)[1:3] <- c("(Intercept)", "age_lin", "inc_lin")
 ```
 
 ## Random Effects
@@ -202,7 +207,11 @@ colnames(Z) <- c(paste0("age_z", seq_len(ncol(B_age$Xr))),
 
 ## Model Fitting
 
-Run the model with `PMF_mixed` and save the fit.
+Run the model with `PMF_mixed` and save the fit. The country indicators
+sum to one, so the location of the latent scale could be carried either
+by the thresholds or by the country effects. With `fix_alpha1 = TRUE`
+the first threshold is fixed at zero and the intercept carries the
+location, which keeps the threshold loop to a few iterations.
 
 ``` r
 p     <- ncol(X)
@@ -217,7 +226,15 @@ fit <- viord(Y       = df$Yt,
              control   = viord.control(tol_inner   = 1e-7,
                                        tol_outer   = 1e-7,
                                        maxit_inner = 200,
-                                       maxit_outer = 500))
+                                       maxit_outer = 500,
+                                       fix_alpha1  = TRUE))
+c(outer_iterations = fit$it_outer, converged = fit$conv_outer)
+```
+
+    ## outer_iterations        converged 
+    ##               11                1
+
+``` r
 saveRDS(fit, "trust_fit.rds")
 
 summary(fit)
@@ -229,28 +246,30 @@ summary(fit)
     ## 
     ## Posterior estimates:
     ##                 Estimate Std. Error
-    ## age_lin          0.1476   0.0974   
-    ## inc_lin          0.0059   0.1712   
-    ## DEM_GENDER_male -0.0532   0.0095   
-    ## DEM_EDU          0.0838   0.0080   
-    ## DEM_POL_right   -0.0308   0.0046   
-    ## DEM_RELIGIOUS    0.0666   0.0039   
-    ## DEM_RESIDENCE    0.0935   0.0113   
+    ## (Intercept)      0.7888   0.0468   
+    ## age_lin          0.1409   0.0955   
+    ## inc_lin          0.0061   0.1707   
+    ## DEM_GENDER_male -0.0521   0.0095   
+    ## DEM_EDU          0.0963   0.0104   
+    ## DEM_POL_right   -0.0632   0.0100   
+    ## DEM_RELIGIOUS    0.1884   0.0110   
+    ## DEM_RESIDENCE    0.0828   0.0099   
     ## 
     ## Threshold parameters (cutpoints):
     ##          Estimate
-    ## alpha[1] -0.4027 
-    ## alpha[2]  0.2436 
-    ## alpha[3]  0.8095 
-    ## alpha[4]  1.4109 
+    ## alpha[1] 0.0000  
+    ## alpha[2] 0.6462  
+    ## alpha[3] 1.2121  
+    ## alpha[4] 1.8135  
+    ## (alpha[1] fixed at 0: the location is carried by the intercept)
     ## 
     ## Random-effect variance posterior:
     ##                   a       b       Mean    E[1/sigma2]
-    ## sigma_u2[age]      7.0000  1.2904  0.2151  5.4245    
-    ## sigma_u2[income]   7.0000 27.0011  4.5002  0.2592    
-    ## sigma_u2[country] 34.5000  5.0555  0.1509  6.8243    
+    ## sigma_u2[age]      7.0000  1.2244  0.2041  5.7169    
+    ## sigma_u2[income]   7.0000 26.5562  4.4260  0.2636    
+    ## sigma_u2[country] 34.5000  5.0351  0.1503  6.8519    
     ## 
-    ## Converged in 2 iterations. Approx. log marginal likelihood: -78360
+    ## Converged in 2 iterations. Approx. log marginal likelihood: -78362
 
 ## Smooth Effects of Age and Log-Income
 
@@ -350,6 +369,13 @@ ggplot(world, aes(long, lat, group = group, fill = effect)) +
 
 Aliverti, Emanuele. 2025. “Approximate Bayesian Inference for Cumulative
 Probit Regression Models.” *arXiv Preprint arXiv:2511.06967*.
+
+</div>
+
+<div id="ref-gelman:2008" class="csl-entry">
+
+Gelman, Andrew. 2008. “Scaling Regression Inputs by Dividing by Two
+Standard Deviations.” *Statistics in Medicine* 27 (15): 2865–73.
 
 </div>
 

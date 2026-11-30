@@ -47,20 +47,6 @@ items
 colSums(is.na(dd[, items]))
 ```
 
-Check unidimensionality: eigenvalues and Cronbach's alpha.
-
-```{r}
-R <- cor(dd[, items], use = "pairwise.complete.obs")
-round(eigen(R, only.values = TRUE)$values[1:4], 2)
-
-cronbach <- function(x) {
-  x <- x[complete.cases(x), ]
-  k <- ncol(x)
-  k / (k - 1) * (1 - sum(apply(x, 2, var)) / var(rowSums(x)))
-}
-round(cronbach(dd[, items]), 3)
-```
-
 Build the trust score as the mean of the twelve items.
 
 ```{r}
@@ -101,6 +87,8 @@ table(df$Yt)
 ## Nonlinear Effects via Penalized Splines
 
 Build penalized spline bases for age and log-income in mixed-model form.
+All inputs are rescaled following @gelman:2008: centred and divided by two
+standard deviations, binary indicators included.
 
 ```{r}
 library(mgcv)
@@ -108,9 +96,10 @@ library(mgcv)
 age    <- df$DEM_AGE
 income <- df$DEM_INCOME_USD_log
 
-std <- function(x, ref = x) (x - mean(ref)) / sd(ref)
-age_s    <- std(age)
-income_s <- std(income)
+# Gelman (2008): centre and divide by two standard deviations
+rescale2 <- function(x, ref = x) (x - mean(ref)) / (2 * sd(ref))
+age_s    <- rescale2(age)
+income_s <- rescale2(income)
 
 # penalized basis in mixed-model form: Xf spans the penalty null space
 # (fixed effect), Xr the penalized part (random effects)
@@ -142,21 +131,23 @@ Evaluate the bases on prediction grids.
 age_grid    <- seq(min(age),    max(age),    length.out = 200)
 income_grid <- seq(min(income), max(income), length.out = 200)
 
-Bn_age <- eval_smooth(S_age, std(age_grid,    age))
-Bn_inc <- eval_smooth(S_inc, std(income_grid, income))
+Bn_age <- eval_smooth(S_age, rescale2(age_grid,    age))
+Bn_inc <- eval_smooth(S_inc, rescale2(income_grid, income))
 ```
 
 ## Fixed-Effects Design Matrix
 
-Build the fixed-effects design matrix.
+Build the fixed-effects design matrix, with an intercept and the remaining
+covariates rescaled in the same way.
 
 ```{r}
 X_other <- model.matrix(~ DEM_GENDER_male + DEM_EDU + DEM_POL_right +
                            DEM_RELIGIOUS + DEM_RESIDENCE,
                          data = df)[, -1]
+X_other <- apply(X_other, 2, rescale2)
 
-X <- cbind(age_lin = B_age$Xf, inc_lin = B_inc$Xf, X_other)
-colnames(X)[1:2] <- c("age_lin", "inc_lin")
+X <- cbind(1, B_age$Xf, B_inc$Xf, X_other)
+colnames(X)[1:3] <- c("(Intercept)", "age_lin", "inc_lin")
 ```
 
 ## Random Effects
@@ -179,7 +170,10 @@ colnames(Z) <- c(paste0("age_z", seq_len(ncol(B_age$Xr))),
 
 ## Model Fitting
 
-Run the model with `PMF_mixed` and save the fit.
+Run the model with `PMF_mixed` and save the fit. The country indicators sum
+to one, so the location of the latent scale could be carried either by the
+thresholds or by the country effects. With `fix_alpha1 = TRUE` the first
+threshold is fixed at zero and the intercept carries the location.
 
 ```{r}
 p     <- ncol(X)
@@ -194,7 +188,9 @@ fit <- viord(Y       = df$Yt,
              control   = viord.control(tol_inner   = 1e-7,
                                        tol_outer   = 1e-7,
                                        maxit_inner = 200,
-                                       maxit_outer = 500))
+                                       maxit_outer = 500,
+                                       fix_alpha1  = TRUE))
+c(outer_iterations = fit$it_outer, converged = fit$conv_outer)
 saveRDS(fit, "trust_fit.rds")
 
 summary(fit)

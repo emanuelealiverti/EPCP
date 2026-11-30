@@ -28,8 +28,13 @@ check_spd_matrix = function(x, name, p){
 # started at the current thresholds), "clm" through ordinal::clm.fit, which
 # takes the scale as an offset on the log scale.
 #' @noRd
-update_alpha = function(y, loc, scale = NULL, start = NULL, method = "newton"){
+# With fix_first = TRUE the first threshold is held at 0 (fix_alpha1), and the
+# location is left to the intercept in X.
+update_alpha = function(y, loc, scale = NULL, start = NULL, method = "newton",
+			fix_first = FALSE){
 	if(is.null(scale)) scale = rep(1, length(loc))
+	if(fix_first && method != "newton")
+		stop("fix_alpha1 = TRUE requires alpha_method = \"newton\".")
 	if(method == "clm"){
 		if(!requireNamespace("ordinal", quietly = TRUE))
 			stop("alpha_method = \"clm\" requires the ordinal package.")
@@ -42,8 +47,12 @@ update_alpha = function(y, loc, scale = NULL, start = NULL, method = "newton"){
 							  link = 'probit')$alpha)
 		}
 	} else {
-		if(is.null(start)) start = init_alpha(y, loc, scale)
-		newton_thresholds(as.integer(y), loc, scale, start)$alpha
+		if(is.null(start)) {
+			start = init_alpha(y, loc, scale)
+			if(fix_first) start = start - start[1]
+		}
+		drop(newton_thresholds(as.integer(y), loc, scale, start,
+				       fix_first = fix_first)$alpha)
 	}
 }
 
@@ -56,6 +65,22 @@ init_alpha = function(y, loc, scale){
 	prop = pmin(pmax(prop, 1e-6), 1 - 1e-6)
 	sd_z = sqrt(stats::var(loc) + mean(scale^2))
 	as.numeric(mean(loc) + sd_z * stats::qnorm(prop))
+}
+
+# Is the location of the latent scale shared between the thresholds and the
+# coefficients? Returns "intercept" if X has a constant column, "span" if a
+# combination of the columns of X and Z reproduces the constant vector (e.g. a
+# full set of dummies), and NA otherwise. The span test is a least-squares fit
+# of the constant on (X, Z), skipped for very wide designs.
+#' @noRd
+location_confounding = function(X, Z = NULL, max_cols = 2000){
+	const = apply(X, 2, function(v) all(v == v[1]) && v[1] != 0)
+	if(any(const)) return("intercept")
+	W = if(!is.null(Z) && NCOL(Z) > 1) cbind(X, Z) else X
+	if(NCOL(W) > max_cols) return(NA_character_)
+	one = rep(1, NROW(W))
+	r = qr.resid(qr(W), one)
+	if(sqrt(mean(r^2)) < 1e-6) "span" else NA_character_
 }
 
 #' @noRd
@@ -170,7 +195,8 @@ optim_ep_ml = function(Y, X, prior, control = viord.control()){
 	# Before the first fit no cavity is available and the posterior linear
 	# predictor with unit scale is used instead.
 	optim_alpha = function(response, loc, scale, start) {
-		update_alpha(response, loc, scale, start, control$alpha_method)
+		update_alpha(response, loc, scale, start, control$alpha_method,
+			     fix_first = control$fix_alpha1)
 	}
 
 	run_ep = function(alpha) {
@@ -245,7 +271,8 @@ optim_vb_ml = function(Y, X, prior, vb_factor = "MF",
 	# own location xiZ and scale sigmaZ > 1. Ignoring the scale shrinks the
 	# thresholds towards zero.
 	optim_alpha = function(response, lin_pred, scale = NULL, start = NULL) {
-		update_alpha(response, lin_pred, scale, start, control$alpha_method)
+		update_alpha(response, lin_pred, scale, start, control$alpha_method,
+			     fix_first = control$fix_alpha1)
 	}
 
 	# location and scale of q(z) that define the threshold step

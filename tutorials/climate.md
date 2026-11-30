@@ -102,7 +102,7 @@ $f(x) = \beta x + \sum_k z_k(x) u_k$: the null space of the penalty (the
 linear term) enters as a fixed effect, while the coefficients $u_k$ of
 the penalized part are random effects $u_k \sim N(0, \sigma^2_f)$. The
 variance $\sigma^2_f$ acts as the smoothing parameter and is estimated
-from the data. The intercept is absorbed by the ordinal thresholds.
+from the data.
 
 The bases are built with `mgcv`: `smoothCon()` constructs a thin-plate
 regression spline with the sum-to-zero identifiability constraint
@@ -111,8 +111,10 @@ decomposition above. With `k = 15` each smooth contributes one fixed
 column and 13 random columns, considerably fewer than an unreduced
 basis.
 
-Age and log-income are standardized first, so that the half-Cauchy scale
-used below is meaningful for both smooths.
+Following Gelman (2008), every input is centred and divided by two
+standard deviations, binary indicators included, so that the
+coefficients are on a comparable scale and the half-Cauchy scale used
+below is meaningful for both smooths.
 
 ``` r
 library(mgcv)
@@ -120,9 +122,10 @@ library(mgcv)
 age    <- df$DEM_AGE
 income <- df$DEM_INCOME_USD_log
 
-std <- function(x, ref = x) (x - mean(ref)) / sd(ref)
-age_s    <- std(age)
-income_s <- std(income)
+# Gelman (2008): centre and divide by two standard deviations
+rescale2 <- function(x, ref = x) (x - mean(ref)) / (2 * sd(ref))
+age_s    <- rescale2(age)
+income_s <- rescale2(income)
 
 # penalized basis in mixed-model form: Xf spans the penalty null space
 # (fixed effect), Xr the penalized part (random effects)
@@ -155,38 +158,40 @@ way, are prepared for plotting.
 age_grid    <- seq(min(age),    max(age),    length.out = 200)
 income_grid <- seq(min(income), max(income), length.out = 200)
 
-Bn_age <- eval_smooth(S_age, std(age_grid,    age))
-Bn_inc <- eval_smooth(S_inc, std(income_grid, income))
+Bn_age <- eval_smooth(S_age, rescale2(age_grid,    age))
+Bn_inc <- eval_smooth(S_inc, rescale2(income_grid, income))
 ```
 
 ## Fixed-Effects Design Matrix
 
-The fixed effects are the linear parts of the two smooths and the
-remaining predictors (gender, education, political orientation,
-religiosity, residence). No intercept is included; the ordinal
-thresholds play its role.
+The fixed effects are an intercept, the linear parts of the two smooths
+and the remaining predictors (gender, education, political orientation,
+religiosity, residence), rescaled in the same way. The intercept carries
+the location of the latent scale, and the first threshold is fixed at
+zero (see the model fitting below).
 
 ``` r
 X_other <- model.matrix(~ DEM_GENDER_male + DEM_EDU + DEM_POL_right +
                            DEM_RELIGIOUS + DEM_RESIDENCE,
                          data = df)[, -1]
+X_other <- apply(X_other, 2, rescale2)
 
-X <- cbind(age_lin = B_age$Xf, inc_lin = B_inc$Xf, X_other)
-colnames(X)[1:2] <- c("age_lin", "inc_lin")
+X <- cbind(1, B_age$Xf, B_inc$Xf, X_other)
+colnames(X)[1:3] <- c("(Intercept)", "age_lin", "inc_lin")
 ```
 
-    ## Fixed-effects design matrix dim: 41976 7
+    ## Fixed-effects design matrix dim: 41976 8
 
 ## Random Effects
 
 Country-level random intercepts are encoded with one indicator column
 per country, as `mgcv` does for `s(country, bs = "re")`: no sum-to-zero
 constraint is imposed, and the zero-mean Gaussian prior with estimated
-variance is what identifies the 66 effects against the ordinal
-thresholds. The random-effects design stacks the two penalized blocks
-and the country indicators, and `Z_group` assigns each column to its own
-variance component: one for the age smooth, one for the log-income
-smooth, and one for the countries.
+variance is what identifies the 66 effects against the intercept. The
+random-effects design stacks the two penalized blocks and the country
+indicators, and `Z_group` assigns each column to its own variance
+component: one for the age smooth, one for the log-income smooth, and
+one for the countries.
 
 ``` r
 country   <- factor(df$COUNTRY_CODE)
@@ -221,6 +226,15 @@ a tighter criterion than the default here and stabilises the smaller
 variance components, and the iteration caps are raised accordingly so
 that both loops converge rather than stopping at the cap.
 
+The country indicators sum to one, so a common shift of all thresholds
+can be traded against the same shift of all country effects, and only
+their prior tells the two apart. Estimating the thresholds and the
+coefficients in turn would then crawl along that direction for hundreds
+of iterations. With `fix_alpha1 = TRUE` the first threshold is fixed at
+zero and the location is carried by the intercept, which is updated
+jointly with the country effects; the threshold loop then converges in a
+few iterations.
+
 ``` r
 p     <- ncol(X)
 prior <- list(mu0 = rep(0, p), Q0 = diag(1 / 10, p), s_sigma = 1)
@@ -234,8 +248,15 @@ fit <- viord(Y       = df$Yt,
              control   = viord.control(tol_inner   = 1e-7,
                                        tol_outer   = 1e-7,
                                        maxit_inner = 200,
-                                       maxit_outer = 500))
+                                       maxit_outer = 500,
+                                       fix_alpha1  = TRUE))
+c(outer_iterations = fit$it_outer, converged = fit$conv_outer)
+```
 
+    ## outer_iterations        converged 
+    ##               38                1
+
+``` r
 summary(fit)
 ```
 
@@ -245,28 +266,30 @@ summary(fit)
     ## 
     ## Posterior estimates:
     ##                 Estimate Std. Error
-    ## age_lin         -0.0224   0.0350   
-    ## inc_lin          0.0283   0.1651   
-    ## DEM_GENDER_male  0.0048   0.0105   
-    ## DEM_EDU          0.1965   0.0076   
-    ## DEM_POL_right   -0.1784   0.0050   
-    ## DEM_RELIGIOUS    0.0218   0.0043   
-    ## DEM_RESIDENCE    0.1637   0.0124   
+    ## (Intercept)      2.1190   0.0328   
+    ## age_lin         -0.0234   0.0346   
+    ## inc_lin          0.0259   0.1641   
+    ## DEM_GENDER_male  0.0056   0.0105   
+    ## DEM_EDU          0.2158   0.0113   
+    ## DEM_POL_right   -0.3761   0.0110   
+    ## DEM_RELIGIOUS    0.0622   0.0121   
+    ## DEM_RESIDENCE    0.1447   0.0109   
     ## 
     ## Threshold parameters (cutpoints):
     ##          Estimate
-    ## alpha[1] -1.8118 
-    ## alpha[2] -1.1130 
-    ## alpha[3] -0.1270 
-    ## alpha[4]  0.9822 
+    ## alpha[1] 0.0000  
+    ## alpha[2] 0.6971  
+    ## alpha[3] 1.6826  
+    ## alpha[4] 2.7917  
+    ## (alpha[1] fixed at 0: the location is carried by the intercept)
     ## 
     ## Random-effect variance posterior:
     ##                   a       b       Mean    E[1/sigma2]
-    ## sigma_u2[age]      7.0000  0.0897  0.0149 78.0459    
-    ## sigma_u2[income]   7.0000 33.5119  5.5853  0.2089    
-    ## sigma_u2[country] 33.5000  2.2710  0.0699 14.7513    
+    ## sigma_u2[age]      7.0000  0.0872  0.0145 80.3158    
+    ## sigma_u2[income]   7.0000 32.7457  5.4576  0.2138    
+    ## sigma_u2[country] 33.5000  2.2595  0.0695 14.8263    
     ## 
-    ## Converged in 2 iterations. Approx. log marginal likelihood: -54419
+    ## Converged in 2 iterations. Approx. log marginal likelihood: -54421
 
 The `summary` output reports the posterior mean and standard deviation
 of the fixed effects, the estimated ordinal thresholds, and the
@@ -339,7 +362,7 @@ estimated variance of that block is small (0.015), so the smooth is
 heavily penalized towards the linear fit. The effect of log-income is
 markedly non-monotone, with several local features and a rise in the
 upper part of the distribution; its variance component is much larger
-(5.59), so the data support a genuinely wiggly shape. Fitting the same
+(5.46), so the data support a genuinely wiggly shape. Fitting the same
 model with `mgcv::gam` by REML gives the same picture, with 2.1
 effective degrees of freedom for age against 10.5 for log-income.
 
@@ -383,7 +406,7 @@ ggplot(world, aes(long, lat, group = group, fill = effect)) +
 Countries shown in red have higher-than-average climate policy support
 after conditioning on individual-level demographics; blue countries have
 lower-than-average support. The range of country effects is
-approximately (-0.71, 0.57), indicating meaningful cross-national
+approximately (-0.70, 0.58), indicating meaningful cross-national
 variation that would be ignored by a fixed-effects-only model.
 
 # References
@@ -394,6 +417,13 @@ variation that would be ignored by a fixed-effects-only model.
 
 Aliverti, Emanuele. 2025. “Approximate Bayesian Inference for Cumulative
 Probit Regression Models.” *arXiv Preprint arXiv:2511.06967*.
+
+</div>
+
+<div id="ref-gelman:2008" class="csl-entry">
+
+Gelman, Andrew. 2008. “Scaling Regression Inputs by Dividing by Two
+Standard Deviations.” *Statistics in Medicine* 27 (15): 2865–73.
 
 </div>
 

@@ -94,7 +94,8 @@ summary.viord <- function(object, ci = FALSE, level = 0.95, ...) {
     algorithm = algorithm,
     sigma_b2 = sigma_b2,
     sigma_u2 = sigma_u2,
-    n_it = est$it
+    n_it = est$it,
+    fix_alpha1 = isTRUE(object$control$fix_alpha1)
   )
   class(out) <- "summary.viord"
   out
@@ -110,6 +111,8 @@ print.summary.viord <- function(x, digits = max(3L, getOption("digits") - 3L), .
   if (!is.null(x$thresholds)) {
     cat("\nThreshold parameters (cutpoints):\n")
     print(noquote(format(round(x$thresholds, digits = digits), nsmall = 3, justify = "right")))
+    if (isTRUE(x$fix_alpha1))
+      cat("(alpha[1] fixed at 0: the location is carried by the intercept)\n")
   }
 
   if (!is.null(x$sigma_b2)) {

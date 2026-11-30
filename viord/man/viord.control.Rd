@@ -15,6 +15,7 @@ viord.control(
   warm_start = TRUE,
   alpha_init = NULL,
   fix_alpha = FALSE,
+  fix_alpha1 = FALSE,
   verbose = 0,
   full_out = TRUE
 )
@@ -68,6 +69,32 @@ iterations are needed. Not used by \code{algorithm = "EP"}.}
 \item{fix_alpha}{Logical. If \code{TRUE}, the thresholds are held fixed at
 \code{alpha_init} and the outer loop is skipped entirely.}
 
+\item{fix_alpha1}{Logical. If \code{TRUE}, the first threshold is fixed at
+  \eqn{\alpha_1 = 0} and only \eqn{\alpha_2, \dots, \alpha_{K-1}} are
+  estimated; the location of the latent scale is then carried by an
+  intercept, which \code{X} must contain as a column of ones (with its own
+  entry in the prior). The model is unchanged: the thresholds of the
+  parametrization without intercept are \eqn{\alpha_k - \beta_0}.
+  Default \code{FALSE}.
+
+  \strong{When to use it.} The outer loop updates the thresholds with the
+  coefficients held fixed, and vice versa. If a combination of the columns
+  of \code{X} and \code{Z} reproduces the constant vector, as happens with a
+  full set of dummies (for instance one random intercept per country, or a
+  factor coded without a reference level), a common shift of all thresholds
+  can be traded against the same shift of those coefficients, and only the
+  prior tells them apart. Alternating between the two then moves along this
+  direction by tiny steps: the outer loop takes hundreds or thousands of
+  iterations, each changing the thresholds very little, and may stop far
+  from the optimum. With \code{fix_alpha1 = TRUE} the location belongs to the
+  intercept, which is updated jointly with the other coefficients, and the
+  outer loop typically converges in a handful of iterations. It is advised
+  whenever several dummies (or uncentred covariates) are present;
+  \code{\link{viord}} prints a message when it detects such a design.
+  Centring the covariates helps for the same reason, but does not remove
+  the problem for a full set of dummies. Requires
+  \code{alpha_method = "newton"}.}
+
 \item{verbose}{Integer. \code{0} prints nothing, \code{1} reports the
 progress of the threshold loop, \code{2} also reports the inner iterations.}
 
@@ -89,6 +116,11 @@ and the outer loop that re-estimates the thresholds.
 # looser threshold loop, chatty output
 viord(Y, X, prior, algorithm = "PMF",
       control = viord.control(maxit_outer = 200, tol_outer = 1e-4, verbose = 1))
+
+# intercept in X and alpha_1 = 0: advised with a full set of dummies,
+# e.g. country random intercepts
+viord(Y, cbind(1, X), prior, Z = Z, Z_group = Z_group,
+      algorithm = "PMF_mixed", control = viord.control(fix_alpha1 = TRUE))
 
 # thresholds held fixed at known values
 viord(Y, X, prior, algorithm = "PMF",

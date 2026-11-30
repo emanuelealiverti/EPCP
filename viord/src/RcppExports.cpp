@@ -58,8 +58,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // newton_thresholds
-Rcpp::List newton_thresholds(const arma::ivec& y, const arma::vec& xi, const arma::vec& sigma, const arma::vec& start, const int maxit, const double tol);
-RcppExport SEXP _viord_newton_thresholds(SEXP ySEXP, SEXP xiSEXP, SEXP sigmaSEXP, SEXP startSEXP, SEXP maxitSEXP, SEXP tolSEXP) {
+Rcpp::List newton_thresholds(const arma::ivec& y, const arma::vec& xi, const arma::vec& sigma, const arma::vec& start, const int maxit, const double tol, const bool fix_first);
+RcppExport SEXP _viord_newton_thresholds(SEXP ySEXP, SEXP xiSEXP, SEXP sigmaSEXP, SEXP startSEXP, SEXP maxitSEXP, SEXP tolSEXP, SEXP fix_firstSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -69,7 +69,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const arma::vec& >::type start(startSEXP);
     Rcpp::traits::input_parameter< const int >::type maxit(maxitSEXP);
     Rcpp::traits::input_parameter< const double >::type tol(tolSEXP);
-    rcpp_result_gen = Rcpp::wrap(newton_thresholds(y, xi, sigma, start, maxit, tol));
+    Rcpp::traits::input_parameter< const bool >::type fix_first(fix_firstSEXP);
+    rcpp_result_gen = Rcpp::wrap(newton_thresholds(y, xi, sigma, start, maxit, tol, fix_first));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -150,7 +151,7 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_viord_ep_ordinal", (DL_FUNC) &_viord_ep_ordinal, 11},
     {"_viord_pmf_ordinal_mixed", (DL_FUNC) &_viord_pmf_ordinal_mixed, 15},
-    {"_viord_newton_thresholds", (DL_FUNC) &_viord_newton_thresholds, 6},
+    {"_viord_newton_thresholds", (DL_FUNC) &_viord_newton_thresholds, 7},
     {"_viord_vb_ordinal_prior", (DL_FUNC) &_viord_vb_ordinal_prior, 17},
     {"_viord_vb_ordinal", (DL_FUNC) &_viord_vb_ordinal, 13},
     {"_viord_pmf_ordinal", (DL_FUNC) &_viord_pmf_ordinal, 13},

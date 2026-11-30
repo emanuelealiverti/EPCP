@@ -17,6 +17,11 @@
  * is halved until the thresholds are still increasing and the objective has not
  * decreased, which also guards against the rare non-concave excursion caused by
  * rounding in the tails.
+ *
+ * With fix_first = true the first threshold is held at its starting value
+ * (alpha_1 = 0 when the design carries an intercept), and the Newton step is
+ * taken on alpha_2, ..., alpha_{K-1} only: the gradient and Hessian entries of
+ * alpha_1 are replaced by a decoupled unit curvature, so its step is zero.
  */
 
 #include <RcppArmadillo.h>
@@ -65,7 +70,8 @@ Rcpp::List newton_thresholds(
 		const arma::vec& sigma,  // scale of q(z_i)
 		const arma::vec& start,  // starting thresholds, length K - 1
 		const int maxit = 50,
-		const double tol = 1e-10
+		const double tol = 1e-10,
+		const bool fix_first = false // hold alpha_1 at start(0)
 		)
 {
 	const arma::uword n = y.n_elem;
@@ -74,6 +80,14 @@ Rcpp::List newton_thresholds(
 	}
 	const int K = start.n_elem + 1;
 	if(K < 2) Rcpp::stop("at least two categories are required.");
+	if(fix_first && K == 2) {
+		// the only threshold is fixed: nothing to optimise
+		return Rcpp::List::create(
+			Rcpp::Named("alpha") = start,
+			Rcpp::Named("loglik") = loglik(y, xi, sigma, start, K),
+			Rcpp::Named("it") = 0,
+			Rcpp::Named("conv") = true);
+	}
 
 	arma::vec alpha = start;
 	arma::vec g(K - 1);
@@ -114,6 +128,14 @@ Rcpp::List newton_thresholds(
 				H(j - 1, j - 2) += cross;
 				H(j - 2, j - 1) += cross;
 			}
+		}
+
+		if(fix_first) {
+			// drop alpha_1 from the system: zero gradient, decoupled curvature
+			g(0) = 0.0;
+			H.row(0).zeros();
+			H.col(0).zeros();
+			H(0, 0) = -1.0;
 		}
 
 		if(arma::abs(g).max() < tol) { conv = true; break; }

@@ -73,7 +73,11 @@ deviations (\code{PMF_mixed}).
 \details{
 Threshold (cutoff) parameters are estimated via approximate marginal likelihood,
 alternating between the optimization of the thresholds (via Newton–Raphson steps)
-and the internal optimization based on EP, MF, or PMF.  
+and the internal optimization based on EP, MF, or PMF.
+When the design contains a full set of dummies (for instance one random
+intercept per group), this alternation can be very slow; see
+\code{fix_alpha1} in \code{\link{viord.control}}, which moves the location of
+the latent scale to an intercept and fixes \eqn{\alpha_1 = 0}.
 The core computational routines are implemented in C++ for efficiency,
 while this function provides a high-level R interface.
 
@@ -99,6 +103,14 @@ Under \code{"PMF_mixed"}, \eqn{\beta \sim N_p(\mu_0, Q_0^{-1})} with known
 \eqn{a_g \sim IG(1/2, 1/s_\sigma^2)}.
 The thresholds \eqn{\alpha_1 < \dots < \alpha_{K-1}} are treated as nuisance parameters
 and estimated by maximizing the (approximate) marginal likelihood.
+By default \code{X} has no intercept and all \eqn{K-1} thresholds are free.
+With \code{viord.control(fix_alpha1 = TRUE)}, \code{X} must contain a column
+of ones, \eqn{\alpha_1 = 0} and the intercept \eqn{\beta_0} carries the
+location: the thresholds of the parametrization without intercept are
+\eqn{\alpha_k - \beta_0}. \code{viord} prints a message advising this option
+when it finds that the thresholds share their location with the
+coefficients (an intercept in \code{X}, or a full set of dummies in
+\code{X} and \code{Z}).
 
 The \code{algorithm} argument controls the internal approximation used
 for inference conditional on the current thresholds:
