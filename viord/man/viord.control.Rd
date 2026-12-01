@@ -16,8 +16,7 @@ viord.control(
   alpha_init = NULL,
   fix_alpha = FALSE,
   fix_alpha1 = FALSE,
-  verbose = 0,
-  full_out = TRUE
+  verbose = 0
 )
 }
 \arguments{
@@ -97,10 +96,6 @@ iterations are needed. Not used by \code{algorithm = "EP"}.}
 
 \item{verbose}{Integer. \code{0} prints nothing, \code{1} reports the
 progress of the threshold loop, \code{2} also reports the inner iterations.}
-
-\item{full_out}{Logical. If \code{TRUE}, the returned object also carries the
-quantities used for diagnostics and posterior sampling (\code{xiZ},
-\code{sigmaZ}, the ELBO sequence, the convergence flag).}
 }
 \value{
 A list of validated control parameters, to be passed as the

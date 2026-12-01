@@ -69,9 +69,6 @@
 #'   \code{alpha_method = "newton"}.
 #' @param verbose Integer. \code{0} prints nothing, \code{1} reports the
 #'   progress of the threshold loop, \code{2} also reports the inner iterations.
-#' @param full_out Logical. If \code{TRUE}, the returned object also carries the
-#'   quantities used for diagnostics and posterior sampling (\code{xiZ},
-#'   \code{sigmaZ}, the ELBO sequence, the convergence flag).
 #'
 #' @return A list of validated control parameters, to be passed as the
 #'   \code{control} argument of \code{\link{viord}}.
@@ -105,8 +102,7 @@ viord.control <- function(maxit_inner = 100,
                           alpha_init  = NULL,
                           fix_alpha   = FALSE,
                           fix_alpha1  = FALSE,
-                          verbose     = 0,
-                          full_out    = TRUE) {
+                          verbose     = 0) {
 
   conv_crit    <- match.arg(conv_crit)
   alpha_method <- match.arg(alpha_method)
@@ -137,7 +133,6 @@ viord.control <- function(maxit_inner = 100,
   warm_start  <- check_flag(warm_start, "warm_start")
   fix_alpha   <- check_flag(fix_alpha,  "fix_alpha")
   fix_alpha1  <- check_flag(fix_alpha1, "fix_alpha1")
-  full_out    <- check_flag(full_out,   "full_out")
 
   verbose <- check_count(verbose, "verbose", min = 0)
   if (verbose > 2) stop("verbose must be 0, 1 or 2.")
@@ -168,6 +163,5 @@ viord.control <- function(maxit_inner = 100,
        alpha_init  = alpha_init,
        fix_alpha   = fix_alpha,
        fix_alpha1  = fix_alpha1,
-       verbose     = verbose,
-       full_out    = full_out)
+       verbose     = verbose)
 }

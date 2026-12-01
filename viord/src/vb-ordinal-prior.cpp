@@ -149,7 +149,6 @@ Rcpp::List vb_ordinal_prior(
 		const int min_iter = 1, // iterations before convergence may be declared
 		const std::string conv_crit = "elbo", // "elbo" or "coef"
 		const bool verbose=false, // print info
-		const bool full_out=false, // what is returned as output
 		Rcpp::Nullable<Rcpp::List> init = R_NilValue // warm start
 		)
 {
@@ -403,18 +402,17 @@ Rcpp::List vb_ordinal_prior(
 	}
 	out["u_group"] = group_index;
 
-	if(full_out) {
-		out["a"] = a;
-		out["elbo_seq"] = elbo_seq.subvec(0, it-1);
-		out["elbo"] = elbo_seq(it-1);
-		out["sigma_b2_b_seq"] = b_sigma_b2_seq.subvec(0, it-1);
-		out["sigma_b2_inv_mean_seq"] = tau_b_seq.subvec(0, it-1);
-		if(n_groups > 0) {
-			out["sigma_u2_b_seq"] = b_sigma_u2_seq.rows(0, it-1);
-			out["sigma_u2_inv_mean_seq"] = tau_u_seq.rows(0, it-1);
-		}
-		out["conv"] = conv;
+	out["a"] = a;
+	out["elbo_seq"] = elbo_seq.subvec(0, it-1);
+	out["elbo"] = elbo_seq(it-1);
+	out["sigma_b2_b_seq"] = b_sigma_b2_seq.subvec(0, it-1);
+	out["sigma_b2_inv_mean_seq"] = tau_b_seq.subvec(0, it-1);
+	if(n_groups > 0) {
+		out["sigma_u2_b_seq"] = b_sigma_u2_seq.rows(0, it-1);
+		out["sigma_u2_inv_mean_seq"] = tau_u_seq.rows(0, it-1);
 	}
+
+	out["conv"] = conv; // inner-loop convergence, used by summary()
 
 	return  out;
 }

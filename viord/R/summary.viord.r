@@ -41,6 +41,9 @@ summary.viord <- function(object, ci = FALSE, level = 0.95, ...) {
     alpha <- alpha[is.finite(alpha)]
     thresholds <- matrix(alpha, ncol = 1)
     rownames(thresholds) <- paste0("alpha[", seq_along(alpha), "]")
+    # an asterisk marks the threshold held fixed at 0 by fix_alpha1
+    if (isTRUE(object$control$fix_alpha1))
+      rownames(thresholds)[1] <- "alpha[1]*"
     colnames(thresholds) <- "Estimate"
   }
 
@@ -94,8 +97,13 @@ summary.viord <- function(object, ci = FALSE, level = 0.95, ...) {
     algorithm = algorithm,
     sigma_b2 = sigma_b2,
     sigma_u2 = sigma_u2,
-    n_it = est$it,
-    fix_alpha1 = isTRUE(object$control$fix_alpha1)
+    # convergence of the outer (threshold) loop and of its last inner loop
+    it_outer   = object$it_outer,
+    conv_outer = object$conv_outer,
+    it_inner   = est$it,
+    conv_inner = est$conv,
+    fix_alpha  = isTRUE(object$control$fix_alpha),
+    control    = object$control
   )
   class(out) <- "summary.viord"
   out
@@ -111,8 +119,6 @@ print.summary.viord <- function(x, digits = max(3L, getOption("digits") - 3L), .
   if (!is.null(x$thresholds)) {
     cat("\nThreshold parameters (cutpoints):\n")
     print(noquote(format(round(x$thresholds, digits = digits), nsmall = 3, justify = "right")))
-    if (isTRUE(x$fix_alpha1))
-      cat("(alpha[1] fixed at 0: the location is carried by the intercept)\n")
   }
 
   if (!is.null(x$sigma_b2)) {
@@ -127,7 +133,7 @@ print.summary.viord <- function(x, digits = max(3L, getOption("digits") - 3L), .
                          nsmall = 3, justify = "right")))
   }
 
-  cat(sprintf("\nConverged in %s iterations. ",x$n_it))
+  cat("\n", convergence_message(x), "\n", sep = "")
   cat("Approx. log marginal likelihood:",
       format(x$log_marginal_lik, digits = digits), "\n")
   invisible(x)
@@ -177,4 +183,36 @@ vcov.viord <- function(object, what = c("beta", "alpha"), ...) {
   if (what == "alpha") {
     stop("No covariance matrix stored for 'alpha' parameters.")
   }
+}
+
+# One line on the convergence of the outer loop over the thresholds (VEM, or
+# its EP counterpart) and of the latest inner loop
+#' @noRd
+convergence_message <- function(x) {
+  ctrl  <- x$control
+  inner <- if (is.null(x$it_inner)) {
+    NULL
+  } else if (isFALSE(x$conv_inner)) {
+    sprintf("did NOT converge: stopped at maxit_inner = %s",
+            ctrl$maxit_inner)
+  } else {
+    sprintf("converged in %s iterations", x$it_inner)
+  }
+
+  if (x$fix_alpha)
+    return(paste0("Thresholds fixed; inner loop ",
+                  if (is.null(inner)) "run once" else inner, "."))
+
+  outer_name <- if (identical(x$algorithm, "EP")) "EP-EM" else "VEM"
+  outer <- if (is.null(x$it_outer)) {
+    NULL
+  } else if (isTRUE(x$conv_outer)) {
+    sprintf("%s converged after %s iterations (tol_outer = %s)",
+            outer_name, x$it_outer, format(ctrl$tol_outer))
+  } else {
+    sprintf("%s did NOT converge: stopped at maxit_outer = %s",
+            outer_name, ctrl$maxit_outer)
+  }
+  msg <- c(outer, if (!is.null(inner)) paste("latest inner loop", inner))
+  paste0(paste(msg, collapse = "; "), ".")
 }

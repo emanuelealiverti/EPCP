@@ -14,7 +14,6 @@
 using namespace Rcpp;
 using namespace arma;
 
-
 // MAIN EP ROUTINE
 // [[Rcpp::export]]
 Rcpp::List ep_ordinal(
@@ -27,8 +26,7 @@ Rcpp::List ep_ordinal(
 		const int maxit = 100, // max number of iterations
 		const double tresh = 1e-6, // tolerance
 		const int min_iter = 1, // iterations before convergence may be declared
-		const bool verbose=false, // print information
-		const bool full_out=false // what is returned as output
+		const bool verbose=false // print information
 		)
 {
 	int n = X.n_rows;
@@ -45,8 +43,6 @@ Rcpp::List ep_ordinal(
 		l(i) = alpha(y_id(i)-1);
 	}
 
-
-
 	arma::vec logZ(n, arma::fill::zeros); // marginal likelihood
 
 	// EP parameters
@@ -60,33 +56,30 @@ Rcpp::List ep_ordinal(
 
 	//double z0 = lPsi(r_ep,Q_ep); // since r_ep = r_0 and Q_ep = Q0, this is the prior contribution 
 	double z0 = lPsi_cov(r_ep, S_ep); // since r_ep = r_0 and Q_ep = Q0, this is the prior contribution 
-	
+
 	// Remove 2pi factor since does not depend on pars and simplifies at each step
 	z0 -=  0.5*p*log(2*M_PI);
-	
+
 	// initialize log-determinat of precision (compute from variance and change sign)
 	double logd_Qep;
 	log_det_sympd(logd_Qep, S_ep);
 	logd_Qep = -1.0*logd_Qep;
-
 
 	// Cavity parameters
 	arma::mat Si(p,p, arma::fill::eye);
 	arma::vec r_i(p, arma::fill::zeros); 
 	arma::vec mu_i(p);
 
-
 	// Functionals of the cavity
 	arma::vec Si_xi(p);    // R_i x_i
 	double xi_Si_xi; // x_i' R_i x_i
 	double xi_Si_mi; // x_i' R_i m_i
 
-
 	// Working quantities
 	// updates for S_ep / Q_ep and r_ep
 	arma::vec k(n, arma::fill::zeros);
 	arma::vec w(n, arma::fill::zeros);
-	
+
 	// Working scalars
 	double si = 0.0; // 1.0 + xi_Si_xi
 	double sisq = 0.0; // sqrt(1.0 + xi_Si_xi)
@@ -98,9 +91,7 @@ Rcpp::List ep_ordinal(
 	double Ui; // lower limit of integration
 	double Vi; // upper limit of integration
 
-
 	double err = -99;
-
 
 	int it = 0;
 	bool conv = false;
@@ -119,7 +110,6 @@ Rcpp::List ep_ordinal(
 
 		for(int i = 0; i < n; i++) {
 			Rcpp::checkUserInterrupt();
-
 
 			S_ep_xi = S_ep * X.row(i).t();
 
@@ -156,7 +146,6 @@ Rcpp::List ep_ordinal(
 //				if(std::isnan(k(i)) || isinf(k(i))) k(i) = 0.0;
 				//Rcout << "k(i): " << k(i) << std::endl;
 
-
 				//double dup = trunc_log(1 + (k(i) - k_old) * arma::as_scalar(X.row(i) * S_ep * X.row(i).t()));
 
 				w(i) = xi_Si_mi * k(i) - zeta1(Ui,Vi) * sisq;
@@ -178,9 +167,7 @@ Rcpp::List ep_ordinal(
 				logZ(i) += (0.5 * di - 0.5 *trunc_log(1+k(i)*xi_Si_xi));
 			}
 
-
 		}
-
 
 		// compute log p_ep(y)
 		z_ep = 0.5 * arma::as_scalar(r_ep.t() * S_ep * r_ep) - 0.5 * logd_Qep;
@@ -200,31 +187,22 @@ Rcpp::List ep_ordinal(
 
 	arma::vec m_ep(p);
 	m_ep = S_ep*r_ep;
-	
+
 	// Output
 	Rcpp::List out;
 	// always returned: the threshold step needs the cavity moments
 	out["cavity_mean"] = cavity_mean;
 	out["cavity_sd"]   = cavity_sd;
-	if(full_out) {
-		out["S"] = S_ep;
-		out["m"] = m_ep;
-		out["it"] = it;
-		out["logZ_seq"] = z_seq.subvec(0,it-1);
-		out["w"] = w.col(0); // return (nx1) matr as vectors
-		out["k"] = k.col(0);
-		out["Z"] = logZ.col(0);
-		out["logd_Qep"] = logd_Qep;
-		out["logZ"] = z_ep;
-
-	} else {
-		// Compute marginal likelihood combining all contributions
-		//Z.replace(datum::inf, 0.0);
-		out["S"] = S_ep;
-		out["m"] = m_ep;
-		out["logZ"] = z_ep;
-		out["it"] = it;
-	}
+	out["conv"]        = conv; // inner-loop convergence, used by summary()
+	out["S"] = S_ep;
+	out["m"] = m_ep;
+	out["it"] = it;
+	out["logZ_seq"] = z_seq.subvec(0,it-1);
+	out["w"] = w.col(0); // return (nx1) matr as vectors
+	out["k"] = k.col(0);
+	out["Z"] = logZ.col(0);
+	out["logd_Qep"] = logd_Qep;
+	out["logZ"] = z_ep;
 
 	return  out;
 }

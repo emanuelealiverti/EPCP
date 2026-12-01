@@ -55,7 +55,6 @@ Rcpp::List pmf_ordinal_mixed(
 		const int min_iter = 1, // iterations before convergence may be declared
 		const std::string conv_crit = "elbo", // "elbo" or "coef"
 		const bool verbose = false,
-		const bool full_out = false,
 		Rcpp::Nullable<Rcpp::List> init = R_NilValue // warm start
 		)
 {
@@ -298,10 +297,8 @@ Rcpp::List pmf_ordinal_mixed(
 	out["sigmaZ"] = sigmaZ; // location and scale of q(z): needed by the
 	out["xiZ"]    = xiZ;    // threshold step, so always returned
 
-	if(full_out) {
-		out["elbo_seq"] = elbo_seq.subvec(0, it - 1);
-		out["sigma_u2_inv_mean_seq"] = tau_u_seq.rows(0, it - 1);
-	}
+	out["elbo_seq"] = elbo_seq.subvec(0, it - 1);
+	out["sigma_u2_inv_mean_seq"] = tau_u_seq.rows(0, it - 1);
 
 	return out;
 }

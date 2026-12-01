@@ -26,7 +26,6 @@ Rcpp::List vb_ordinal(
 		const int min_iter = 1, // iterations before convergence may be declared
 		const std::string conv_crit = "elbo", // "elbo" or "coef"
 		const bool verbose=false, // print info
-		const bool full_out=false, // what is returned as output
 		Rcpp::Nullable<Rcpp::List> init = R_NilValue // warm start
 		)
 {
@@ -71,7 +70,6 @@ Rcpp::List vb_ordinal(
 	arma::vec Vprior(p);
 	Vprior = V*Q0*mu0;
 
-
 	// --- Warm start: resume from a previous q(beta) ---
 	if(init.isNotNull()) {
 		Rcpp::List ini(init);
@@ -85,7 +83,6 @@ Rcpp::List vb_ordinal(
 		it++;
 		Rcpp::checkUserInterrupt();
 
-
 		// update z
 		z = X * mu_beta;
 		Li = l - z;
@@ -96,7 +93,7 @@ Rcpp::List vb_ordinal(
 			z(i) -= zeta1(Li(i), Ui(i));
 			lp += trunc_log(R::pnorm(Ui(i), 0.0, 1.0, TRUE, FALSE) - R::pnorm(Li(i), 0.0, 1.0, TRUE, FALSE));
 		}
-		
+
 		// update  mu_beta
 		mu_beta = Vprior + VXt * z;
 
@@ -118,20 +115,12 @@ Rcpp::List vb_ordinal(
 
 	// Output
 	Rcpp::List out;
-	if(full_out) {
-		out["m"] = mu_beta;
-		out["S"] = V;
-		out["it"] = it;
-		out["elbo_seq"] = elbo_seq.subvec(1,it);
-		out["elbo"] = elbo_seq(it);
-		out["conv"] = conv;
-		//elbo
+	out["m"] = mu_beta;
+	out["S"] = V;
+	out["it"] = it;
+	out["elbo_seq"] = elbo_seq.subvec(1,it);
+	out["elbo"] = elbo_seq(it);
 
-	} else {
-		out["m"] = mu_beta;
-		out["S"] = V;
-		out["it"] = it;
-	}
-
+	out["conv"] = conv; // inner-loop convergence, used by summary()
 	return  out;
 }

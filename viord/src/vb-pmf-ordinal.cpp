@@ -26,7 +26,6 @@ Rcpp::List pmf_ordinal(
 		const int min_iter = 1, // iterations before convergence may be declared
 		const std::string conv_crit = "elbo", // "elbo" or "coef"
 		const bool verbose=false, // print info
-		const bool full_out=false, // return elbo, z, etc
 		Rcpp::Nullable<Rcpp::List> init = R_NilValue // warm start
 		)
 {
@@ -59,18 +58,16 @@ Rcpp::List pmf_ordinal(
 	int it = 0;
 	bool conv = false;
 	double lp = 0.0;
-	
+
 	// X\mu_0
 	arma::vec Xmu0(n);
 	Xmu0 = X * mu0;
-
-
 
 	arma::mat V(p,p);
 	arma::inv(V, (X.t() * X + Q0), arma::inv_opts::allow_approx);
 	arma::mat XV(n,p);
 	XV = X*V;
-	
+
 	arma::vec sigma2Z(n);
 	//arma::vec H_diag(n);
 	sigma2Z = 1.0 / (1 - sum((XV)%X,1));
@@ -167,20 +164,14 @@ Rcpp::List pmf_ordinal(
 	out["meanZ"]  = meanZ;  // for warm starting a subsequent fit
 	out["sigmaZ"] = sigmaZ; // location and scale of q(z): needed by the
 	out["xiZ"]    = xiZ;    // threshold step, so always returned
-	if(full_out) {
-		// marginal moments for \beta
-		out["m"] = meanBeta;
-		out["S"] = varBeta;
-		// Quantities for truncated normal simulations
-		out["elbo_seq"] = elbo_seq.subvec(1,it);
-		out["elbo"] = elbo_seq(it);
-		out["conv"] = conv;
-		out["it"] = it;
-
-	} else {
-		out["m"] = meanBeta;
-		out["S"] = varBeta;
-	}
+	out["conv"]   = conv;   // inner-loop convergence, used by summary()
+	out["it"]     = it;
+	// marginal moments for \beta
+	out["m"] = meanBeta;
+	out["S"] = varBeta;
+	// Quantities for truncated normal simulations
+	out["elbo_seq"] = elbo_seq.subvec(1,it);
+	out["elbo"] = elbo_seq(it);
 
 	return  out;
 }

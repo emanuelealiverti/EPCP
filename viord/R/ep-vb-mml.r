@@ -209,8 +209,7 @@ optim_ep_ml = function(Y, X, prior, control = viord.control()){
 			   maxit = control$maxit_inner,
 			   tresh = control$tol_inner,
 			   min_iter = control$min_iter,
-			   verbose = control$verbose >= 2,
-			   full_out = control$full_out)
+			   verbose = control$verbose >= 2)
 	}
 
 	if(control$fix_alpha){
@@ -303,7 +302,6 @@ optim_vb_ml = function(Y, X, prior, vb_factor = "MF",
 			      min_iter = control$min_iter,
 			      conv_crit = control$conv_crit,
 			      verbose = control$verbose >= 2,
-			      full_out = control$full_out,
 			      init = init)
 		args = switch(vb_factor,
 			MF        = c(common, list(S0 = prior$S0, Q0 = prior$Q0)),
@@ -392,8 +390,7 @@ optim_vb_brute = function(Y,X,prior){
 				 mu0 = prior$mu0,
 				 S0 = prior$S0,
 				 Q0 = prior$Q0,
-				 maxit = 100, 
-				 full_out = F)
+				 maxit = 100)
 		-tmp$elbo
 	}
 	margL = try(optim(rep(0,K-2), fn))
@@ -404,8 +401,7 @@ optim_vb_brute = function(Y,X,prior){
 			 mu0 = prior$mu0,
 			 S0 = prior$S0,
 			 Q0 = prior$Q0,
-			 maxit = 500, 
-			 full_out = F)
+			 maxit = 500)
 	return(list('est' = tmp, 'alpha' = aa))
 }
 
@@ -424,8 +420,7 @@ optim_ep_brute = function(Y,X,prior){
 				 mu0 = prior$mu0,
 				 S0 = prior$S0,
 				 Q0 = prior$Q0,
-				 maxit = 100, 
-				 full_out = F)
+				 maxit = 100)
 		-tmp$logZ
 	}
 	margL = try(optim(rep(0,K-2), fn))
@@ -436,7 +431,6 @@ optim_ep_brute = function(Y,X,prior){
 			 mu0 = prior$mu0,
 			 S0 = prior$S0,
 			 Q0 = prior$Q0,
-			 maxit = 500, 
-			 full_out = F)
+			 maxit = 500)
 	return(list('est' = tmp, 'alpha' = aa))
 }
