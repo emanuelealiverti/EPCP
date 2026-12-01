@@ -88,7 +88,8 @@ summary(ep_tmp)
     ## alpha[2] -0.7604 
     ## alpha[3]  0.0653 
     ## 
-    ## Converged in 3 iterations. Approx. log marginal likelihood: -596.8
+    ## EP-EM converged after 3 iterations (tol_outer = 1e-06); latest inner loop converged in 3 iterations.
+    ## Approx. log marginal likelihood: -596.8
 
 #### Mean-Field Variational Bayes
 
@@ -119,7 +120,8 @@ summary(vb_tmp)
     ## alpha[2] -0.7599 
     ## alpha[3]  0.0658 
     ## 
-    ## Converged in 2 iterations. Approx. log marginal likelihood: -588.9
+    ## VEM converged after 3 iterations (tol_outer = 1e-06); latest inner loop converged in 2 iterations.
+    ## Approx. log marginal likelihood: -588.9
 
 ------------------------------------------------------------------------
 
@@ -152,7 +154,13 @@ summary(pmf_tmp)
     ## alpha[2] -0.7603 
     ## alpha[3]  0.0654 
     ## 
-    ## Converged in 2 iterations. Approx. log marginal likelihood: -590.1
+    ## VEM converged after 3 iterations (tol_outer = 1e-06); latest inner loop converged in 2 iterations.
+    ## Approx. log marginal likelihood: -590.1
+
+``` r
+# Save the three fits
+saveRDS(list(EP = ep_tmp, MF = vb_tmp, PMF = pmf_tmp), "brazilian/fits.rds")
+```
 
 ## Graphical comparison
 
@@ -175,7 +183,7 @@ pvar = list("EP" = ep_tmp$est$S, "MF" = vb_tmp$est$S, "PMF" = pmf_tmp$est$S)
 plot_marginals(m_list = pmeans, S_list = pvar, methods_labels = names(pmeans))
 ```
 
-<img src="brazil.png" alt="" width="3300" />
+<img src="brazilian/marginals.png" alt="" width="3300" />
 
 # References
 

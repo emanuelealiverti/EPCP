@@ -2,20 +2,38 @@ viord: Trust in Science Case Study
 ================
 Emanuele Aliverti
 
-Load the package.
+Install or load the package.
 
 ``` r
+#pak::pkg_install("github::emanuelealiverti/EPCP/viord@newton-thresholds") # Current beta version on the branch
 library(viord)
 ```
 
 ## Data Loading
 
-Load the TISP data (Mede and Cologna 2023), from a local cache if
+Load the TISP data (Mede and Cologna 2023), downloading them from
+[OSF](https://osf.io/download/xjc4p) or from a local cache, if
 available.
+
+``` r
+url_data   <- "https://osf.io/download/xjc4p"
+cache_file <- "tisp.rds"   # local cache
+
+if (file.exists(cache_file)) {
+  dd <- readRDS(cache_file)
+} else {
+  tmp_file <- tempfile(fileext = ".csv")
+  curl::curl_download(url_data, tmp_file)
+  dd <- read.csv2(tmp_file)
+  unlink(tmp_file)
+  saveRDS(dd, cache_file)
+}
+```
 
 ## Response Variable: Trust in Scientists
 
-List the trust-in-scientists items and their missing values.
+List the trust-in-scientists items and their missing values, and build
+the trust score as the mean of the twelve items.
 
 ``` r
 items <- grep("^TRUST_SCI_", names(dd), value = TRUE)
@@ -28,54 +46,8 @@ items
     ## [10] "TRUST_SCI_sincere"    "TRUST_SCI_otherint"   "TRUST_SCI_otherviews"
 
 ``` r
-colSums(is.na(dd[, items]))
-```
-
-    ##     TRUST_SCI_expert     TRUST_SCI_honest  TRUST_SCI_concerned 
-    ##                   28                   33                   33 
-    ##       TRUST_SCI_open   TRUST_SCI_intellig    TRUST_SCI_ethical 
-    ##                   36                   32                   29 
-    ##    TRUST_SCI_improve      TRUST_SCI_trans  TRUST_SCI_qualified 
-    ##                   33                   29                   34 
-    ##    TRUST_SCI_sincere   TRUST_SCI_otherint TRUST_SCI_otherviews 
-    ##                   34                   46                   45
-
-Check unidimensionality: eigenvalues and Cronbach’s alpha.
-
-``` r
-R <- cor(dd[, items], use = "pairwise.complete.obs")
-round(eigen(R, only.values = TRUE)$values[1:4], 2)
-```
-
-    ## [1] 6.69 0.98 0.59 0.55
-
-``` r
-cronbach <- function(x) {
-  x <- x[complete.cases(x), ]
-  k <- ncol(x)
-  k / (k - 1) * (1 - sum(apply(x, 2, var)) / var(rowSums(x)))
-}
-round(cronbach(dd[, items]), 3)
-```
-
-    ## [1] 0.927
-
-Build the trust score as the mean of the twelve items.
-
-``` r
 dd$trust_sci <- rowMeans(dd[, items])
-summary(dd$trust_sci)
 ```
-
-    ##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max.     NAs 
-    ##   1.000   3.167   3.667   3.631   4.083   5.000     169
-
-``` r
-hist(dd$trust_sci, breaks = 48, main = "Trust-in-scientists score",
-     xlab = "Mean of the 12 items", col = "gray80", border = "white")
-```
-
-![](trust_files/figure-gfm/unnamed-chunk-5-1.png)<!-- -->
 
 ## Covariate Preparation
 
@@ -89,43 +61,23 @@ vars_keep <- c("DEM_AGE", "DEM_INCOME_USD_log",
                "DEM_POL_right",
                "DEM_RELIGIOUS",
                "DEM_RESIDENCE")
-colSums(is.na(dd[, c(vars_keep, "trust_sci")]))
-```
-
-    ##            DEM_AGE DEM_INCOME_USD_log       COUNTRY_CODE    DEM_GENDER_male 
-    ##                  0               5073                  0                  0 
-    ##            DEM_EDU      DEM_POL_right      DEM_RELIGIOUS      DEM_RESIDENCE 
-    ##                  0              15327                242                  0 
-    ##          trust_sci 
-    ##                169
-
-``` r
 df <- na.omit(dd[, c(vars_keep, "trust_sci")])
-c(n = nrow(df), countries = length(unique(df$COUNTRY_CODE)))
 ```
 
-    ##         n countries 
-    ##     50833        68
-
-Cut the score at its quintiles into `K = 5` ordered categories.
+Create the ordinal outcome with `K = 5` ordered categories.
 
 ``` r
 K  <- 5
 br <- quantile(df$trust_sci, probs = seq(0, 1, length.out = K + 1))
 df$Yt <- cut(df$trust_sci, breaks = br, include.lowest = TRUE,
              ordered_result = TRUE)
-table(df$Yt)
 ```
-
-    ## 
-    ##    [1,3.17] (3.17,3.58] (3.58,3.92] (3.92,4.25]    (4.25,5] 
-    ##       11367       10963       10396        8965        9142
 
 ## Nonlinear Effects via Penalized Splines
 
-Build penalized spline bases for age and log-income in mixed-model form.
-All inputs are rescaled following Gelman (2008): centred and divided by
-two standard deviations, binary indicators included.
+Build penalized spline bases for age and log-income in mixed-model form,
+reyling on `mgcv` internal utilities to separate the null-space from the
+penalized part. All inputs are rescaled following Gelman (2008)
 
 ``` r
 library(mgcv)
@@ -211,7 +163,9 @@ Run the model with `PMF_mixed` and save the fit. The country indicators
 sum to one, so the location of the latent scale could be carried either
 by the thresholds or by the country effects. With `fix_alpha1 = TRUE`
 the first threshold is fixed at zero and the intercept carries the
-location, which keeps the threshold loop to a few iterations.
+location. The fixed-effects design matrix `X` include a column of ones
+exactly for this purpose. In the `summary` output, the fixed threshold
+is marked as `alpha[1]*`.
 
 ``` r
 p     <- ncol(X)
@@ -228,15 +182,7 @@ fit <- viord(Y       = df$Yt,
                                        maxit_inner = 200,
                                        maxit_outer = 500,
                                        fix_alpha1  = TRUE))
-c(outer_iterations = fit$it_outer, converged = fit$conv_outer)
-```
-
-    ## outer_iterations        converged 
-    ##               11                1
-
-``` r
-saveRDS(fit, "trust_fit.rds")
-
+saveRDS(fit, "trust/fit.rds")
 summary(fit)
 ```
 
@@ -256,12 +202,11 @@ summary(fit)
     ## DEM_RESIDENCE    0.0828   0.0099   
     ## 
     ## Threshold parameters (cutpoints):
-    ##          Estimate
-    ## alpha[1] 0.0000  
-    ## alpha[2] 0.6462  
-    ## alpha[3] 1.2121  
-    ## alpha[4] 1.8135  
-    ## (alpha[1] fixed at 0: the location is carried by the intercept)
+    ##           Estimate
+    ## alpha[1]* 0.0000  
+    ## alpha[2]  0.6462  
+    ## alpha[3]  1.2121  
+    ## alpha[4]  1.8135  
     ## 
     ## Random-effect variance posterior:
     ##                   a       b       Mean    E[1/sigma2]
@@ -269,7 +214,8 @@ summary(fit)
     ## sigma_u2[income]   7.0000 26.5562  4.4260  0.2636    
     ## sigma_u2[country] 34.5000  5.0351  0.1503  6.8519    
     ## 
-    ## Converged in 2 iterations. Approx. log marginal likelihood: -78362
+    ## VEM converged after 11 iterations (tol_outer = 1e-07); latest inner loop converged in 2 iterations.
+    ## Approx. log marginal likelihood: -78362
 
 ## Smooth Effects of Age and Log-Income
 
@@ -279,8 +225,7 @@ Compute and plot the smooth effects with 95% credible intervals.
 m_all <- fit$est$m_joint
 S_all <- fit$est$S_joint
 
-# Posterior mean and pointwise sd of a centred smooth, given the positions
-# of its coefficients in the joint vector
+# Posterior mean and pointwise sd of a centred smooth
 smooth_post <- function(W_grid, W_obs, idx) {
   C  <- sweep(W_grid, 2, colMeans(W_obs))
   f  <- drop(C %*% m_all[idx])
@@ -321,7 +266,7 @@ plot_smooth(income_grid, sm_inc, xlab = "Log-income (USD)",
 par(mfrow = c(1, 1))
 ```
 
-<img src="trust_smooth_effects.png" alt="" width="2400" />
+<img src="trust/smooth_effects.png" alt="" width="2400" />
 
 ## Country Random Effects
 
@@ -359,7 +304,7 @@ ggplot(world, aes(long, lat, group = group, fill = effect)) +
   labs(title = "Country random effects on trust in scientists")
 ```
 
-<img src="trust_country_map.png" alt="" width="3200" />
+<img src="trust/country_map.png" alt="" width="3200" />
 
 # References
 

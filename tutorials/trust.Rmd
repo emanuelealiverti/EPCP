@@ -9,22 +9,25 @@ nocite: "@main"
 ---
 
 ```{r setup, include = FALSE}
-knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.path = "trust/")
+dir.create("trust", showWarnings = FALSE)  # figures and fitted objects
 ```
 
-Load the package.
+Install or load the package.
 
 ```{r}
+#pak::pkg_install("github::emanuelealiverti/EPCP/viord@newton-thresholds") # Current beta version on the branch
 library(viord)
 ```
 
 ## Data Loading
 
-Load the TISP data [@tisp], from a local cache if available.
+Load the TISP data [@tisp], downloading them from [OSF](https://osf.io/download/xjc4p) or from a local cache, if available.
 
-```{r, echo = FALSE}
+```{r, echo = TRUE}
 url_data   <- "https://osf.io/download/xjc4p"
-cache_file <- "tisp.rds"   # local cache, not tracked by git
+cache_file <- "tisp.rds"   # local cache
 
 if (file.exists(cache_file)) {
   dd <- readRDS(cache_file)
@@ -39,21 +42,12 @@ if (file.exists(cache_file)) {
 
 ## Response Variable: Trust in Scientists
 
-List the trust-in-scientists items and their missing values.
+List the trust-in-scientists items and their missing values, and build the trust score as the mean of the twelve items.
 
 ```{r}
 items <- grep("^TRUST_SCI_", names(dd), value = TRUE)
 items
-colSums(is.na(dd[, items]))
-```
-
-Build the trust score as the mean of the twelve items.
-
-```{r}
 dd$trust_sci <- rowMeans(dd[, items])
-summary(dd$trust_sci)
-hist(dd$trust_sci, breaks = 48, main = "Trust-in-scientists score",
-     xlab = "Mean of the 12 items", col = "gray80", border = "white")
 ```
 
 ## Covariate Preparation
@@ -68,27 +62,22 @@ vars_keep <- c("DEM_AGE", "DEM_INCOME_USD_log",
                "DEM_POL_right",
                "DEM_RELIGIOUS",
                "DEM_RESIDENCE")
-colSums(is.na(dd[, c(vars_keep, "trust_sci")]))
-
 df <- na.omit(dd[, c(vars_keep, "trust_sci")])
-c(n = nrow(df), countries = length(unique(df$COUNTRY_CODE)))
 ```
 
-Cut the score at its quintiles into `K = 5` ordered categories.
+Create the ordinal outcome with `K = 5` ordered categories.
 
 ```{r}
 K  <- 5
 br <- quantile(df$trust_sci, probs = seq(0, 1, length.out = K + 1))
 df$Yt <- cut(df$trust_sci, breaks = br, include.lowest = TRUE,
              ordered_result = TRUE)
-table(df$Yt)
 ```
 
 ## Nonlinear Effects via Penalized Splines
 
-Build penalized spline bases for age and log-income in mixed-model form.
-All inputs are rescaled following @gelman:2008: centred and divided by two
-standard deviations, binary indicators included.
+Build penalized spline bases for age and log-income in mixed-model form, reyling on `mgcv` internal utilities to separate the null-space from the penalized part.
+All inputs are rescaled following @gelman:2008
 
 ```{r}
 library(mgcv)
@@ -173,7 +162,9 @@ colnames(Z) <- c(paste0("age_z", seq_len(ncol(B_age$Xr))),
 Run the model with `PMF_mixed` and save the fit. The country indicators sum
 to one, so the location of the latent scale could be carried either by the
 thresholds or by the country effects. With `fix_alpha1 = TRUE` the first
-threshold is fixed at zero and the intercept carries the location.
+threshold is fixed at zero and the intercept carries the location. The fixed-effects
+design matrix `X` include a column of ones exactly for this purpose. In the
+`summary` output, the fixed threshold is marked as `alpha[1]*`.
 
 ```{r}
 p     <- ncol(X)
@@ -190,9 +181,7 @@ fit <- viord(Y       = df$Yt,
                                        maxit_inner = 200,
                                        maxit_outer = 500,
                                        fix_alpha1  = TRUE))
-c(outer_iterations = fit$it_outer, converged = fit$conv_outer)
-saveRDS(fit, "trust_fit.rds")
-
+saveRDS(fit, "trust/fit.rds")
 summary(fit)
 ```
 
@@ -204,8 +193,7 @@ Compute and plot the smooth effects with 95% credible intervals.
 m_all <- fit$est$m_joint
 S_all <- fit$est$S_joint
 
-# Posterior mean and pointwise sd of a centred smooth, given the positions
-# of its coefficients in the joint vector
+# Posterior mean and pointwise sd of a centred smooth
 smooth_post <- function(W_grid, W_obs, idx) {
   C  <- sweep(W_grid, 2, colMeans(W_obs))
   f  <- drop(C %*% m_all[idx])
@@ -247,14 +235,14 @@ par(mfrow = c(1, 1))
 ```
 
 ```{r, echo = FALSE}
-png("trust_smooth_effects.png", width = 2400, height = 1200, res = 300)
+png("trust/smooth_effects.png", width = 2400, height = 1200, res = 300)
 par(mfrow = c(1, 2))
 plot_smooth(age_grid,    sm_age, xlab = "Age",
             main = "Smooth effect of age",        rug_x = age)
 plot_smooth(income_grid, sm_inc, xlab = "Log-income (USD)",
             main = "Smooth effect of log-income", rug_x = income)
 invisible(dev.off())
-knitr::include_graphics("trust_smooth_effects.png")
+knitr::include_graphics("trust/smooth_effects.png")
 ```
 
 ## Country Random Effects
@@ -294,8 +282,8 @@ ggplot(world, aes(long, lat, group = group, fill = effect)) +
 ```
 
 ```{r, echo = FALSE}
-ggsave("trust_country_map.png", width = 3200 / 300, height = 1800 / 300, dpi = 300)
-knitr::include_graphics("trust_country_map.png")
+ggsave("trust/country_map.png", width = 3200 / 300, height = 1800 / 300, dpi = 300)
+knitr::include_graphics("trust/country_map.png")
 ```
 
 # References

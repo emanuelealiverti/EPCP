@@ -8,7 +8,9 @@ bibliography: references.bib
 ---
 
 ```{r setup, include = FALSE}
-knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.path = "brazilian/")
+dir.create("brazilian", showWarnings = FALSE)  # figures and fitted objects
 ```
 
 This document provides an illustration of the `viord` package,
@@ -106,6 +108,9 @@ ELBO; this routine is outlined in Section 2.3 and Algorithm 3 of
 # Run the PMF algorithm
 pmf_tmp = viord(Y = Yt, X = X, prior = prior, algorithm = "PMF")
 summary(pmf_tmp)
+
+# Save the three fits
+saveRDS(list(EP = ep_tmp, MF = vb_tmp, PMF = pmf_tmp), "brazilian/fits.rds")
 ```
 
 ## Graphical comparison
@@ -130,8 +135,8 @@ plot_marginals(m_list = pmeans, S_list = pvar, methods_labels = names(pmeans))
 ```
 
 ```{r, echo = FALSE}
-ggsave("brazil.png", width = 11, height = 6, dpi = 300)
-knitr::include_graphics("brazil.png")
+ggsave("brazilian/marginals.png", width = 11, height = 6, dpi = 300)
+knitr::include_graphics("brazilian/marginals.png")
 ```
 
 # References

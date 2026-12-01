@@ -2,40 +2,22 @@ viord: Climate Policy Support Case Study
 ================
 Emanuele Aliverti
 
-This document illustrates the mixed-effects extension of the `viord`
-package, using the TISP dataset (Mede and Cologna 2023) — an
-international survey on public attitudes towards climate change
-collected across 66 countries. We model ordinal support for climate
-policies (`CLIM_POLSUPPORT`) as a function of demographic predictors,
-with nonlinear effects of age and log-income represented via O’Sullivan
-penalized splines (Wand and Ormerod 2008) and country-level random
-intercepts capturing cross-national heterogeneity. Both the spline
-coefficients and the country intercepts enter the model as random
-effects, each block with its own variance. Inference uses the
-`"PMF_mixed"` algorithm, a partially factorized mean-field approximation
-that places a Gaussian prior with known variance on the fixed effects
-and half-Cauchy priors (Wand et al. 2011) on the random-effect standard
-deviations, estimated jointly from the data.
-
-------------------------------------------------------------------------
-
-First, we load the required packages.
+Install or load the package.
 
 ``` r
+#pak::pkg_install("github::emanuelealiverti/EPCP/viord@newton-thresholds") # Current beta version on the branch
 library(viord)
 ```
 
 ## Data Loading
 
-We download the data directly from the OSF repository of Mede and
-Cologna (2023). The dataset is stored in a semicolon-separated CSV file
-with European decimal notation, so we use `read.csv2` after downloading.
-The parsed data are cached locally in `tisp.rds`, so that re-knitting
-this document does not download the file again.
+Load the TISP data (Mede and Cologna 2023), downloading them from
+[OSF](https://osf.io/download/xjc4p) or from a local cache, if
+available.
 
 ``` r
 url_data   <- "https://osf.io/download/xjc4p"
-cache_file <- "tisp.rds"   # local cache, not tracked by git
+cache_file <- "tisp.rds"   # local cache
 
 if (file.exists(cache_file)) {
   dd <- readRDS(cache_file)
@@ -48,35 +30,28 @@ if (file.exists(cache_file)) {
 }
 ```
 
-    ## Dataset dimensions: 69534 x 141
+## Response Variable: Climate Policy Support
 
-## Response Variable
-
-Five items (`CLIM_POLSUPPORT_*`) measure support for specific climate
-policies (fuel taxes, public transport, sustainable energy,
-environmental protection, food taxes) on a 1–3 ordinal scale. Value 4
-(“Not applicable”) is treated as missing following the codebook. We sum
-the five items and discretise into `K = 5` ordered categories.
+List the five climate-policy items, treat “Not applicable” (value 4) as
+missing, and build the support score as their sum.
 
 ``` r
-risp <- grep("CLIM_POLSUPPORT", names(dd), value = TRUE)
-for (v in risp) dd[[v]][dd[[v]] == 4] <- NA
-dd$y_sum <- rowSums(dd[, risp])
-K <- 5
-Yt <- cut(dd$y_sum, breaks = K, include.lowest = TRUE)
-table(Yt, useNA = "always")
+items <- grep("^CLIM_POLSUPPORT_", names(dd), value = TRUE)
+items
 ```
 
-    ## Yt
-    ## [4.99,7]    (7,9]   (9,11]  (11,13]  (13,15]     <NA> 
-    ##     1476     4308    15574    22178    13017    12981
+    ## [1] "CLIM_POLSUPPORT_fueltax"         "CLIM_POLSUPPORT_publictransport"
+    ## [3] "CLIM_POLSUPPORT_sustenergy"      "CLIM_POLSUPPORT_protection"     
+    ## [5] "CLIM_POLSUPPORT_foodtax"
+
+``` r
+for (v in items) dd[[v]][dd[[v]] == 4] <- NA
+dd$clim_sum <- rowSums(dd[, items])
+```
 
 ## Covariate Preparation
 
-We retain demographic predictors: age, log-income, gender, education,
-political orientation, religiosity, and urban/rural residence. After
-listwise deletion of incomplete cases the analysis sample has 41,976
-individuals from 66 countries.
+Select the covariates and drop incomplete cases.
 
 ``` r
 vars_keep <- c("DEM_AGE", "DEM_INCOME_USD_log",
@@ -86,35 +61,22 @@ vars_keep <- c("DEM_AGE", "DEM_INCOME_USD_log",
                "DEM_POL_right",
                "DEM_RELIGIOUS",
                "DEM_RESIDENCE")
-df <- dd[, vars_keep]
-df$Yt <- Yt
-df <- na.omit(df)
-cat("Sample size after listwise deletion:", nrow(df), "\n")
+df <- na.omit(dd[, c(vars_keep, "clim_sum")])
 ```
 
-    ## Sample size after listwise deletion: 41976
+Create the ordinal outcome with `K = 5` equal-width categories.
+
+``` r
+K     <- 5
+df$Yt <- cut(df$clim_sum, breaks = K, include.lowest = TRUE,
+             ordered_result = TRUE)
+```
 
 ## Nonlinear Effects via Penalized Splines
 
-We use the mixed-model representation of penalized splines (Wand and
-Ormerod 2008). Each smooth is decomposed as
-$f(x) = \beta x + \sum_k z_k(x) u_k$: the null space of the penalty (the
-linear term) enters as a fixed effect, while the coefficients $u_k$ of
-the penalized part are random effects $u_k \sim N(0, \sigma^2_f)$. The
-variance $\sigma^2_f$ acts as the smoothing parameter and is estimated
-from the data.
-
-The bases are built with `mgcv`: `smoothCon()` constructs a thin-plate
-regression spline with the sum-to-zero identifiability constraint
-already absorbed, and `smooth2random()` returns the fixed/random
-decomposition above. With `k = 15` each smooth contributes one fixed
-column and 13 random columns, considerably fewer than an unreduced
-basis.
-
-Following Gelman (2008), every input is centred and divided by two
-standard deviations, binary indicators included, so that the
-coefficients are on a comparable scale and the half-Cauchy scale used
-below is meaningful for both smooths.
+Build penalized spline bases for age and log-income in mixed-model form,
+reyling on `mgcv` internal utilities to separate the null-space from the
+penalized part. All inputs are rescaled following Gelman (2008)
 
 ``` r
 library(mgcv)
@@ -151,8 +113,7 @@ B_age <- eval_smooth(S_age, age_s)
 B_inc <- eval_smooth(S_inc, income_s)
 ```
 
-Prediction grids and the corresponding bases, transformed in the same
-way, are prepared for plotting.
+Evaluate the bases on prediction grids.
 
 ``` r
 age_grid    <- seq(min(age),    max(age),    length.out = 200)
@@ -164,11 +125,8 @@ Bn_inc <- eval_smooth(S_inc, rescale2(income_grid, income))
 
 ## Fixed-Effects Design Matrix
 
-The fixed effects are an intercept, the linear parts of the two smooths
-and the remaining predictors (gender, education, political orientation,
-religiosity, residence), rescaled in the same way. The intercept carries
-the location of the latent scale, and the first threshold is fixed at
-zero (see the model fitting below).
+Build the fixed-effects design matrix, with an intercept and the
+remaining covariates rescaled in the same way.
 
 ``` r
 X_other <- model.matrix(~ DEM_GENDER_male + DEM_EDU + DEM_POL_right +
@@ -180,18 +138,9 @@ X <- cbind(1, B_age$Xf, B_inc$Xf, X_other)
 colnames(X)[1:3] <- c("(Intercept)", "age_lin", "inc_lin")
 ```
 
-    ## Fixed-effects design matrix dim: 41976 8
-
 ## Random Effects
 
-Country-level random intercepts are encoded with one indicator column
-per country, as `mgcv` does for `s(country, bs = "re")`: no sum-to-zero
-constraint is imposed, and the zero-mean Gaussian prior with estimated
-variance is what identifies the 66 effects against the intercept. The
-random-effects design stacks the two penalized blocks and the country
-indicators, and `Z_group` assigns each column to its own variance
-component: one for the age smooth, one for the log-income smooth, and
-one for the countries.
+Build the random-effects design matrix and its variance groups.
 
 ``` r
 country   <- factor(df$COUNTRY_CODE)
@@ -207,33 +156,15 @@ colnames(Z) <- c(paste0("age_z", seq_len(ncol(B_age$Xr))),
                  levels(country))
 ```
 
-    ## Random-effects design matrix dim: 41976 92
-
-    ## Z_group
-    ##     age country  income 
-    ##      13      66      13
-
 ## Model Fitting
 
-The fixed effects receive a Gaussian prior with known covariance
-$10\, I$ (`Q0` is its inverse). The standard deviation of each of the
-three random-effect blocks receives a half-Cauchy prior with scale
-`s_sigma = 1`, represented as $\sigma^2_g \mid a_g \sim IG(1/2, 1/a_g)$,
-$a_g \sim IG(1/2, 1/s_\sigma^2)$. We fit the model with
-`algorithm = "PMF_mixed"`. Fitting options are collected by
-`viord.control()`: the tolerances are relative to the ELBO, so `1e-7` is
-a tighter criterion than the default here and stabilises the smaller
-variance components, and the iteration caps are raised accordingly so
-that both loops converge rather than stopping at the cap.
-
-The country indicators sum to one, so a common shift of all thresholds
-can be traded against the same shift of all country effects, and only
-their prior tells the two apart. Estimating the thresholds and the
-coefficients in turn would then crawl along that direction for hundreds
-of iterations. With `fix_alpha1 = TRUE` the first threshold is fixed at
-zero and the location is carried by the intercept, which is updated
-jointly with the country effects; the threshold loop then converges in a
-few iterations.
+Run the model with `PMF_mixed` and save the fit. The country indicators
+sum to one, so the location of the latent scale could be carried either
+by the thresholds or by the country effects. With `fix_alpha1 = TRUE`
+the first threshold is fixed at zero and the intercept carries the
+location. The fixed-effects design matrix `X` include a column of ones
+exactly for this purpose. In the `summary` output, the fixed threshold
+is marked as `alpha[1]*`.
 
 ``` r
 p     <- ncol(X)
@@ -250,13 +181,7 @@ fit <- viord(Y       = df$Yt,
                                        maxit_inner = 200,
                                        maxit_outer = 500,
                                        fix_alpha1  = TRUE))
-c(outer_iterations = fit$it_outer, converged = fit$conv_outer)
-```
-
-    ## outer_iterations        converged 
-    ##               38                1
-
-``` r
+saveRDS(fit, "climate/fit.rds")
 summary(fit)
 ```
 
@@ -276,12 +201,11 @@ summary(fit)
     ## DEM_RESIDENCE    0.1447   0.0109   
     ## 
     ## Threshold parameters (cutpoints):
-    ##          Estimate
-    ## alpha[1] 0.0000  
-    ## alpha[2] 0.6971  
-    ## alpha[3] 1.6826  
-    ## alpha[4] 2.7917  
-    ## (alpha[1] fixed at 0: the location is carried by the intercept)
+    ##           Estimate
+    ## alpha[1]* 0.0000  
+    ## alpha[2]  0.6971  
+    ## alpha[3]  1.6826  
+    ## alpha[4]  2.7917  
     ## 
     ## Random-effect variance posterior:
     ##                   a       b       Mean    E[1/sigma2]
@@ -289,31 +213,18 @@ summary(fit)
     ## sigma_u2[income]   7.0000 32.7457  5.4576  0.2138    
     ## sigma_u2[country] 33.5000  2.2595  0.0695 14.8263    
     ## 
-    ## Converged in 2 iterations. Approx. log marginal likelihood: -54421
-
-The `summary` output reports the posterior mean and standard deviation
-of the fixed effects, the estimated ordinal thresholds, and the
-approximate posterior of the three variance components. Education,
-political orientation (right-leaning), and urban residence have the
-largest and most precisely estimated linear effects. The estimated
-country-level variance (posterior mean ≈ 0.07) is modest but
-non-negligible.
+    ## VEM converged after 38 iterations (tol_outer = 1e-07); latest inner loop converged in 2 iterations.
+    ## Approx. log marginal likelihood: -54421
 
 ## Smooth Effects of Age and Log-Income
 
-Each smooth combines its linear fixed effect with its spline random
-effects. We recover the posterior mean and pointwise 95% credible
-intervals from the joint approximate posterior of all coefficients
-(`fit$est$m_joint`, `fit$est$S_joint`). Each curve is centred at its
-average over the observed data, since the level of the smooth is not
-separately identified from the thresholds.
+Compute and plot the smooth effects with 95% credible intervals.
 
 ``` r
 m_all <- fit$est$m_joint
 S_all <- fit$est$S_joint
 
-# Posterior mean and pointwise sd of a centred smooth, given the positions
-# of its coefficients in the joint vector
+# Posterior mean and pointwise sd of a centred smooth
 smooth_post <- function(W_grid, W_obs, idx) {
   C  <- sweep(W_grid, 2, colMeans(W_obs))
   f  <- drop(C %*% m_all[idx])
@@ -354,22 +265,11 @@ plot_smooth(income_grid, sm_inc, xlab = "Log-income (USD)",
 par(mfrow = c(1, 1))
 ```
 
-<img src="smooth_effects.png" alt="" width="2400" />
-
-The effect of age is close to linear: support decreases mildly with age,
-with wide credible intervals above 80 where data are sparse. The
-estimated variance of that block is small (0.015), so the smooth is
-heavily penalized towards the linear fit. The effect of log-income is
-markedly non-monotone, with several local features and a rise in the
-upper part of the distribution; its variance component is much larger
-(5.46), so the data support a genuinely wiggly shape. Fitting the same
-model with `mgcv::gam` by REML gives the same picture, with 2.1
-effective degrees of freedom for age against 10.5 for log-income.
+<img src="climate/smooth_effects.png" alt="" width="2400" />
 
 ## Country Random Effects
 
-We extract the posterior means of the 66 country effects with `ranef()`
-and map them onto a world map.
+Map the country random effects.
 
 ``` r
 library(ggplot2)
@@ -382,6 +282,8 @@ country_effects <- data.frame(COUNTRY_CODE = names(u_all),
 
 world     <- subset(map_data("world"), region != "Antarctica")
 world$iso <- iso.alpha(world$region, n = 3)
+# iso.alpha() matches by partial name, so "Nigeria" is mapped to Niger (NER)
+world$iso[world$region == "Nigeria"] <- "NGA"
 world     <- merge(world, country_effects,
                    by.x = "iso", by.y = "COUNTRY_CODE", all.x = TRUE)
 world     <- world[order(world$order), ]
@@ -401,13 +303,7 @@ ggplot(world, aes(long, lat, group = group, fill = effect)) +
   labs(title = "Country random effects on climate policy support")
 ```
 
-<img src="country_map.png" alt="" width="3200" />
-
-Countries shown in red have higher-than-average climate policy support
-after conditioning on individual-level demographics; blue countries have
-lower-than-average support. The range of country effects is
-approximately (-0.70, 0.58), indicating meaningful cross-national
-variation that would be ignored by a fixed-effects-only model.
+<img src="climate/country_map.png" alt="" width="3200" />
 
 # References
 
@@ -431,22 +327,6 @@ Standard Deviations.” *Statistics in Medicine* 27 (15): 2865–73.
 
 Mede, Niels G., and Viktoria Cologna. 2023. *The TISP Dataset*. OSF.
 <https://doi.org/10.17605/OSF.IO/5C3QD>.
-
-</div>
-
-<div id="ref-wand:2008" class="csl-entry">
-
-Wand, M. P., and J. T. Ormerod. 2008. “On Semiparametric Regression with
-O’Sullivan Penalized Splines.” *Australian & New Zealand Journal of
-Statistics* 50 (2): 179–98.
-
-</div>
-
-<div id="ref-wand:2011" class="csl-entry">
-
-Wand, M. P., J. T. Ormerod, S. A. Padoan, and R. Frühwirth. 2011. “Mean
-Field Variational Bayes for Elaborate Distributions.” *Bayesian
-Analysis* 6 (4): 847–900.
 
 </div>
 
